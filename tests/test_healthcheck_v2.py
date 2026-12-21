@@ -14,6 +14,42 @@ import healthcheck_v2 as checks
 
 
 class TransportTests(unittest.TestCase):
+    def test_upstream_get_preserves_host_and_connect_checks_each_ip(self):
+        host = "probe.example.org"
+        ips = ["192.0.2.1", "192.0.2.2"]
+        targets = [addressing.ResolvedAddress("ipv4", ip) for ip in ips]
+        for protocol in ("http", "https", "socks5"):
+            upstream = dict(type=protocol, host="192.0.2.4", port=8080, tls_server_name="parent.example.org")
+            probe = dict(http_host=host, expected_ips=["192.0.2.3"])
+            data = dict(upstreams={"test": upstream}, probes={"egress": {"test": {"ipv4": probe}}})
+            rows = []
+            with self.subTest(protocol=protocol), mock.patch.object(addressing, "resolve", return_value=targets), \
+                 mock.patch("upstream_resolution.resolve_parent", return_value=upstream["host"]), \
+                 mock.patch.object(checks, "tls_probe", return_value="verified"), \
+                 mock.patch.object(checks, "forwarding", return_value="192.0.2.3") as forward, \
+                 redirect_stdout(io.StringIO()):
+                checks.upstream_checks(data, SimpleNamespace(endpoint=None), rows, 5)
+                self.assertTrue(all(r["status"] == "PASS" for r in rows))
+                expected = [] if protocol == "socks5" else [(host, host, False)]
+                expected.extend((ip, host, protocol != "socks5") for ip in ips)
+                self.assertEqual([(c.args[5], c.args[7], c.kwargs["connect"])
+                                  for c in forward.call_args_list], expected)
+                for row in rows:
+                    if row["check"] == "http_get":
+                        self.assertEqual(row["target_host"], host)
+                        self.assertNotIn("target_ip", row)
+
+    def test_absolute_get_uses_matching_authority_and_keeps_403_failure(self):
+        sock = mock.MagicMock()
+        sock.__enter__.return_value = sock
+        with mock.patch.object(checks.wire, "open_proxy_connection", return_value=sock), \
+             mock.patch.object(checks.wire, "read_http_response", return_value=("HTTP/1.1 403 Forbidden", b"")):
+            with self.assertRaisesRegex(ValueError, "403"):
+                checks.forwarding("http", "192.0.2.1", 8080, None, None, "probe.example.org", 80,
+                                  "probe.example.org", 5)
+            self.assertTrue(sock.sendall.call_args.args[0].startswith(
+                b"GET http://probe.example.org:80/ HTTP/1.1\r\nHost: probe.example.org:80\r\n"))
+
     def test_shared_direct_route_uses_each_listener_outbound_policy(self):
         probes = {"ipv4": {"http_host": "v4.example.org"}, "ipv6": {"http_host": "v6.example.org"}}
         data = {"probes": {"egress": {"direct": probes}}}

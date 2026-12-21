@@ -294,12 +294,21 @@ def upstream_checks(data: dict, args, results: list, timeout: float) -> None:
             except ValueError as exc:
                 check(results, listener, "target_resolution", lambda: (_ for _ in ()).throw(exc), detail)
                 continue
+            def request(target_host, connect=False):
+                return forwarding(upstream["type"], ip, upstream["port"], upstream.get("username"),
+                                  upstream.get("password"), target_host, port, host, timeout,
+                                  connect=connect, tls=options)
+
+            # Forward proxies can replace Host from the absolute URI. Keep both
+            # authorities identical, and pin individual IPs only in the tunnel probes.
+            is_http = upstream["type"] in ("http", "https")
+            if is_http:
+                check(results, listener, "http_get", lambda: request(host),
+                      dict(detail, target_host=host), probe["expected_ips"])
             for target in targets:
-                for connect in ([False] if upstream["type"] == "socks5" else [False, True]):
-                    check(results, listener, "tcp" if upstream["type"] == "socks5" else "http_connect" if connect else "http_get",
-                          lambda: forwarding(upstream["type"], ip, upstream["port"], upstream.get("username"), upstream.get("password"),
-                                             target.ip, port, host, timeout, connect=connect, tls=options),
-                          dict(detail, target_ip=target.ip), probe["expected_ips"])
+                check(results, listener, "http_connect" if is_http else "tcp",
+                      lambda: request(target.ip, connect=is_http),
+                      dict(detail, target_ip=target.ip), probe["expected_ips"])
 
 
 def report(results: list, args) -> int:

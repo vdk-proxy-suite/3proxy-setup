@@ -1,4 +1,11 @@
-# Standalone 3proxy setup 3.0.1
+# Standalone 3proxy setup 3.0.2
+
+В 3.0.2 прямая проверка HTTP и HTTPS upstream отправляет один GET на
+каждую настройку семейства адресов. В абсолютном URL и заголовке Host
+используется одно и то же имя цели. Адрес выбирает upstream, а проверка
+сверяет фактический IP выхода с `expected_ips`. Для проверки обеих семей
+задавайте отдельные имена с A и AAAA соответственно. CONNECT по-прежнему
+проверяется для каждого IP отдельно. Ответ 403 считается ошибкой.
 
 В 3.0.1 проверки VM и E2E выбирают семейства адресов назначения по
 `outbound.family` конкретного listener. Например, при общем маршруте
@@ -81,7 +88,7 @@ Markdown всегда исключает URI. Без `--include-auth` парол
 ```bash
 umask 077
 mkdir -p ~/3proxy-main-dev
-unzip 3proxy-setup-3.0.1.zip -d ~/3proxy-main-dev
+unzip 3proxy-setup-3.0.2.zip -d ~/3proxy-main-dev
 cd ~/3proxy-main-dev/3proxy-setup
 cp config.dualstack.example.yaml config.yaml
 chmod 600 config.yaml
