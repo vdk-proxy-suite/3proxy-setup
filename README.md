@@ -1,4 +1,11 @@
-# Standalone 3proxy setup 3.0.0
+# Standalone 3proxy setup 3.0.1
+
+В 3.0.1 проверки VM и E2E выбирают семейства адресов назначения по
+`outbound.family` конкретного listener. Например, при общем маршруте
+`direct` порт с IPv4-only выходом проверяется только на IPv4, а
+`prefer_ipv4` и `prefer_ipv6` проверяются на обеих семьях.
+Проверки самих upstream выполняются независимо. Бинарник 3proxy и схема
+конфигурации не изменились.
 
 ## Переход на 3.0.0
 
@@ -74,7 +81,7 @@ Markdown всегда исключает URI. Без `--include-auth` парол
 ```bash
 umask 077
 mkdir -p ~/3proxy-main-dev
-unzip 3proxy-setup-3.0.0.zip -d ~/3proxy-main-dev
+unzip 3proxy-setup-3.0.1.zip -d ~/3proxy-main-dev
 cd ~/3proxy-main-dev/3proxy-setup
 cp config.dualstack.example.yaml config.yaml
 chmod 600 config.yaml

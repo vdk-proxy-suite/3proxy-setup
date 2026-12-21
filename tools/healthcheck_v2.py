@@ -171,6 +171,15 @@ def check(results: list, listener: dict, name: str, call, metadata: dict, expect
     print_result(results[-1])
 
 
+def listener_probes(data: dict, listener: dict):
+    """A parent can be shared by IPv4-only, IPv6-only and dual-stack listeners."""
+    family = listener.get("outbound", {}).get("family", "ipv4")
+    probes = data["probes"]["egress"][listener["parent"]]
+    if family in addr.FAMILIES:
+        return [(family, probes[family])]
+    return list(probes.items())
+
+
 def run(data: dict, args, parser) -> int:
     cfg.validate(data)
     available = {item["id"] for item in data["listeners"]}
@@ -218,7 +227,7 @@ def run(data: dict, args, parser) -> int:
                       probes.get("dns_server", "1.1.1.1"), probes.get("dns_port", 53), timeout), meta)
                 check(results, listener, "udp_stun", lambda: wire.stun_probe(ip, port, user, password,
                       probes.get("stun_servers", [{"host": "stun.l.google.com", "port": 19302}]), timeout), meta)
-            for family, probe in data["probes"]["egress"][listener["parent"]].items():
+            for family, probe in listener_probes(data, listener):
                 target_host = probe.get("http_host", data["probes"].get("http_host", "api.ipify.org"))
                 target_port = probe.get("http_port", data["probes"].get("http_port", 80))
                 detail = dict(meta, egress_family=family)

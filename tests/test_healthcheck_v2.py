@@ -14,6 +14,17 @@ import healthcheck_v2 as checks
 
 
 class TransportTests(unittest.TestCase):
+    def test_shared_direct_route_uses_each_listener_outbound_policy(self):
+        probes = {"ipv4": {"http_host": "v4.example.org"}, "ipv6": {"http_host": "v6.example.org"}}
+        data = {"probes": {"egress": {"direct": probes}}}
+        listener = {"parent": "direct", "accept_families": ["ipv4"]}
+        for policy, expected in [(None, ["ipv4"]), ("ipv4", ["ipv4"]), ("ipv6", ["ipv6"]),
+                                 ("prefer_ipv4", list(probes)), ("prefer_ipv6", list(probes))]:
+            if policy:
+                listener["outbound"] = {"family": policy}
+            self.assertEqual(checks.listener_probes(data, listener), [(f, probes[f]) for f in expected])
+        self.assertEqual(len(probes), 2)
+
     def test_progress_is_printed_before_probe_and_result_before_final_report(self):
         results = []
         with redirect_stdout(io.StringIO()) as output:
