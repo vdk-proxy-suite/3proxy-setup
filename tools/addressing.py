@@ -133,6 +133,12 @@ def overlaps(left: str, right: str, *, ipv6_dualstack: bool = True) -> bool:
     return ipv6_dualstack and any(ip.version == 6 and ip.is_unspecified for ip in (a, b))
 
 
+def check_dns_families(host, port, required):
+    rows = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    if {r[0] for r in rows} != {FAMILIES[f] for f in required}:
+        raise ValueError("unexpected or absent DNS family")
+
+
 def normalized_sans(entries: tuple | list) -> set[Identity]:
     result = set()
     for kind, value in entries:

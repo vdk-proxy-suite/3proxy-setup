@@ -4,7 +4,7 @@ BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ACTION="${1:-all}"
 if [[ $# -gt 0 ]]; then shift; fi
 case "$ACTION" in
-  -h|--help) echo "Usage: $0 [all|update|reconfigure|0|1|2|3|start|stop|status|healthcheck|backup|rollback|cleanup] [--instance ID] [--config PATH] [--update-existing] [--legacy]"; exit 0 ;;
+  -h|--help) echo "Usage: $0 [all|update|reconfigure|0|1|2|3|start|stop|status|healthcheck|backup|rollback|cleanup] [--instance ID] [--config PATH] [--update-existing]"; exit 0 ;;
   cleanup) exec "$BASE_DIR/clean3proxy.sh" "$@" ;;
   all|update|reconfigure|0|1|2|3|start|stop|status|healthcheck|backup|rollback) ;;
   *) echo "Unknown action: $ACTION" >&2; exit 2 ;;
@@ -37,7 +37,6 @@ case "$ACTION" in
   all|update|reconfigure|2) python3 "$BASE_DIR/tools/acme.py" preflight --config "$CONFIG" ;;
 esac
 step_args=(--config "$CONFIG")
-[[ -n "$INSTANCE_ID" ]] || step_args+=(--legacy)
 case "$ACTION" in backup|rollback) step_args+=(--existing) ;; esac
 rollback_armed=0
 on_error() {

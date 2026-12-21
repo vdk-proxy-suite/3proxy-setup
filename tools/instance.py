@@ -332,8 +332,8 @@ WantedBy=multi-user.target
     target = Path(p["INSTALLED_ROOT"])
     if source.resolve() != target:
         names = ["setup3proxy.sh", "clean3proxy.sh", "VERSION"]
-        names += [str(f.relative_to(source)) for d in ("lib", "steps", "tools", "patches")
-                  for f in (source / d).glob("*") if f.is_file() and f.suffix in (".sh", ".py", ".patch", ".md", ".txt")]
+        names += [str(f.relative_to(source)) for d in ("lib", "steps", "tools")
+                  for f in (source / d).glob("*") if f.is_file() and f.suffix in (".sh", ".py", ".md", ".txt")]
         for name in names:
             src, dst = source / name, target / name
             if src.is_symlink():
@@ -379,6 +379,8 @@ def selected(args: argparse.Namespace) -> tuple[dict, Path | None]:
         instance = identity(data, args.legacy)
         if args.instance and instance != args.instance:
             raise ValueError("--instance does not match config instance.id")
+        if args.action != "cleanup" and (data.get("schema_version") != 2 or not instance):
+            raise ValueError("named schema_version: 2 required; run tools/migrate_v2.py first")
     elif args.instance:
         instance = args.instance
         config = None
@@ -548,7 +550,7 @@ def cleanup(p: dict, args: argparse.Namespace) -> None:
 
 def install_dependencies(packages: list[str] | None = None) -> None:
     packages = packages or ["build-essential", "cmake", "curl", "ca-certificates", "libssl-dev",
-                "openssl", "patch", "python3-yaml", "iproute2"]
+                "openssl", "python3-yaml", "iproute2"]
     missing = []
     for package in packages:
         result = subprocess.run(["dpkg-query", "-W", "-f=${Status}", package],

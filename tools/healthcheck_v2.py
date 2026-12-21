@@ -20,6 +20,9 @@ def transport_addresses(data: dict, listener: dict, scope: str) -> tuple[addr.Re
         if all(ipaddress.ip_address(bind).is_loopback for bind in listener["bind"]):
             return ()
         ep = listener["endpoint"]
+        if "endpoint_id" in listener:
+            required = data["endpoints"][listener["endpoint_id"]]["families"]
+            addr.check_dns_families(ep["host"], listener["port"], required)
         return addr.resolve(ep["host"], listener["port"], ep["families"])
     addresses = set()
     for bind in listener["bind"]:
@@ -144,7 +147,17 @@ def tls_probe(proxy: str, port: int, timeout: float, tls: dict) -> str:
                                tls_version=sock.version(), tls_identity=tls["tls_server_name"]))
 
 
+def print_result(item: dict) -> None:
+    print(f"{item['status']:<4} {item['endpoint']} {item.get('address_family', '')} {item['check']} "
+          f"{item.get('detail') or item.get('error') or ''}", flush=True)
+
+
 def check(results: list, listener: dict, name: str, call, metadata: dict, expected: list[str] | None = None):
+    destination = metadata.get("resolved_ip", "")
+    target = metadata.get("target_ip")
+    if target:
+        destination += " -> " + target
+    print(f"RUN  {listener['id']} {metadata.get('address_family', '')} {name} {destination}", flush=True)
     def checked():
         result = call()
         if expected is not None and result not in {str(ipaddress.ip_address(ip)) for ip in expected}:
@@ -155,6 +168,7 @@ def check(results: list, listener: dict, name: str, call, metadata: dict, expect
     if expected is not None:
         results[-1]["expected"] = expected
         results[-1]["actual_egress"] = results[-1]["detail"]
+    print_result(results[-1])
 
 
 def run(data: dict, args, parser) -> int:
@@ -171,8 +185,9 @@ def run(data: dict, args, parser) -> int:
         parser.error("--tls-gate-only requires an HTTPS listener")
     results = []
     timeout = args.timeout or data["probes"]["timeout_seconds"]
-    for listener in selected:
+    for listener in (v for item in selected for v in schema.variants(data, item)):
         if args.tls_gate_only and listener["protocol"] != "https": continue
+        print(f"RESOLVE {listener['id']} {listener['endpoint']['host']} scope={args.scope}", flush=True)
         try:
             addresses = transport_addresses(data, listener, args.scope)
             options = tls_options(data, listener, args.scope, args.proxy_ca_file)
@@ -208,6 +223,7 @@ def run(data: dict, args, parser) -> int:
                 target_port = probe.get("http_port", data["probes"].get("http_port", 80))
                 detail = dict(meta, egress_family=family)
                 try:
+                    print(f"RESOLVE {listener['id']} target={target_host} family={family}", flush=True)
                     targets = addr.resolve(target_host, target_port, [family])
                 except (OSError, ValueError) as exc:
                     check(results, listener, "target_resolution", lambda: (_ for _ in ()).throw(exc), detail)
@@ -248,6 +264,7 @@ def upstream_checks(data: dict, args, results: list, timeout: float) -> None:
             wire.add_na(results, endpoint, "route", "unused upstream has no egress policy")
             continue
         try:
+            print(f"RESOLVE {endpoint} {upstream['host']}", flush=True)
             ip = upstream_resolution.resolve_parent(upstream)
         except ValueError as exc:
             check(results, listener, "upstream_resolution", lambda: (_ for _ in ()).throw(exc), {})
@@ -263,6 +280,7 @@ def upstream_checks(data: dict, args, results: list, timeout: float) -> None:
             port = probe.get("http_port", data["probes"].get("http_port", 80))
             detail = dict(meta, egress_family=family)
             try:
+                print(f"RESOLVE {endpoint} target={host} family={family}", flush=True)
                 targets = addr.resolve(host, port, [family])
             except ValueError as exc:
                 check(results, listener, "target_resolution", lambda: (_ for _ in ()).throw(exc), detail)
@@ -281,8 +299,9 @@ def report(results: list, args) -> int:
                    passed=sum(item["status"] == "PASS" for item in results), failed=sum(item["status"] == "FAIL" for item in results),
                    not_applicable=sum(item["status"] == "N/A" for item in results), results=results)
     for item in results:
-        print(f"{item['status']:<4} {item['endpoint']} {item.get('address_family', '')} {item['check']} {item.get('detail') or item.get('error') or ''}")
-    print(f"SUMMARY endpoints={summary['endpoints']} passed={summary['passed']} failed={summary['failed']} n/a={summary['not_applicable']}")
+        if item["status"] == "N/A":
+            print_result(item)
+    print(f"SUMMARY endpoints={summary['endpoints']} passed={summary['passed']} failed={summary['failed']} n/a={summary['not_applicable']}", flush=True)
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

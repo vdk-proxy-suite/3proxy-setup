@@ -1318,7 +1318,10 @@ class LoadConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "health.yaml"
             path.write_text(yaml.safe_dump({"server": {"public_ip": "203.0.113.1"}}), encoding="utf-8")
-            self.assertEqual(healthcheck.load_config(path)["server"]["public_ip"], "203.0.113.1")
+            with self.assertRaisesRegex(ValueError, "schema_version"):
+                healthcheck.load_config(path)
+            path.write_text("schema_version: 2\n")
+            self.assertEqual(healthcheck.load_config(path)["schema_version"], 2)
 
 
 if __name__ == "__main__":

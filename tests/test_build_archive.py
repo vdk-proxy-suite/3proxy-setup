@@ -32,8 +32,6 @@ class BuildArchiveTests(unittest.TestCase):
         "examples/install.sh": "#!/bin/sh\n",
         "lib/common.sh": "#!/bin/sh\n",
         "lib/tls.sh": "#!/bin/sh\n",
-        "patches/0001-fix.patch": "fixture patch\n",
-        "patches/README.md": "# Patches\n",
         "setup3proxy.sh": "#!/bin/sh\n",
         "steps/00-stop-backup.sh": "#!/bin/sh\n",
         "steps/01-install.sh": "#!/bin/sh\n",
@@ -186,7 +184,7 @@ class BuildArchiveTests(unittest.TestCase):
                 self.assertEqual(info.create_system, 3)
                 self.assertEqual((info.external_attr >> 16) & 0o777, expected_mode)
 
-        non_executable_directories = {"tests", "examples", "docs", "patches"}
+        non_executable_directories = {"tests", "examples", "docs"}
         checked_directories = {
             PurePosixPath(info.filename).parts[1]
             for info in infos

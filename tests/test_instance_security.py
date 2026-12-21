@@ -94,7 +94,7 @@ class SecurityTests(unittest.TestCase):
             (source / name).write_text("fixture")
         ca = source / "certs/provider.crt"; ca.parent.mkdir()
         ca.write_text("public-ca-fixture")
-        data = base.config.load_config(Path(__file__).resolve().parents[1] / "config.https.example.yaml")
+        data = base.config.load_config(Path(__file__).resolve().parents[1] / "tests/legacy-https.yaml")
         data["instance"] = {"id": "a"}
         data["tls"]["client_ca_file"] = "certs/provider.crt"
         cfg = source / "config.yaml"

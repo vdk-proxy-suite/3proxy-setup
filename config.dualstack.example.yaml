@@ -4,9 +4,9 @@ schema_version: 2
 instance:
   id: main-dev
 install:
-  version: "1.0.3"
-  source_url: "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.3.tar.gz"
-  sha256: "464553674be2b6d4f36c007604fb547df7841a8277f8282a3e3cda88134e0708"
+  version: "1.0.6"
+  source_url: "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.6.tar.gz"
+  sha256: "b2892962eefa35d5496f4a5d14602281b073cab42e821442a37f8a7de98c5edc"
 server:
   manage_ufw: false
 logging:

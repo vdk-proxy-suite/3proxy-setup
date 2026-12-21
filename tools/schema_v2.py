@@ -61,9 +61,30 @@ def expanded_listeners(data: dict) -> list[dict]:
     return result
 
 
+def variants(data: dict, listener: dict) -> list[dict]:
+    """Expand probes without multiplying physical listeners."""
+    if "endpoints" not in listener:
+        return [listener]
+    ids = listener["endpoints"]
+    catalog = data.get("endpoints", {})
+    if ("endpoint" in listener or not isinstance(ids, list) or not ids
+            or not all(isinstance(i, str) and i in catalog for i in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError("use one endpoint or a list of unique known endpoints")
+    result = []
+    for key in ids:
+        entry = catalog[key]
+        families = [f for f in entry["families"] if f in listener["accept_families"]]
+        if not families:
+            raise ValueError("endpoint has no matching bind family")
+        result.append(dict(listener, endpoint=dict(entry, families=families),
+                           endpoint_id=key, id=listener["id"] + "@" + key))
+    return result
+
+
 def endpoint(data: dict, listener: dict) -> dict:
     if enabled(data):
-        return listener["endpoint"]
+        return listener["endpoint"] if "endpoint" in listener else variants(data, listener)[0]["endpoint"]
     host = data["server"]["public_ip"]
     return dict(host=host, families=[addr.identity(host).family])
 
@@ -78,7 +99,20 @@ def validate(data: dict) -> None:
     import acme_config
 
     mapping(data, "root", {"schema_version", "instance", "install", "server", "logging", "access",
-                           "local_auth", "upstreams", "listeners", "tls", "probes"})
+                           "local_auth", "upstreams", "listeners", "tls", "probes", "endpoints"})
+    catalog = data.get("endpoints", {})
+    if not isinstance(catalog, dict) or len(catalog) > 16:
+        raise ValueError("invalid endpoints catalog")
+    hosts = set()
+    for key, entry in catalog.items():
+        if not isinstance(key, str) or not CERT_ID.fullmatch(key):
+            raise ValueError("invalid endpoint id")
+        mapping(entry, "endpoint", {"host", "families"})
+        host = addr.identity(entry.get("host"))
+        addr.families(entry.get("families"))
+        if host.kind != "dns" or host in hosts:
+            raise ValueError("catalog requires unique DNS names")
+        hosts.add(host)
     if type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         raise ValueError("schema_version must be 2")
     cfg.identity(data)
@@ -119,8 +153,9 @@ def validate(data: dict) -> None:
     if not isinstance(listeners, list) or not listeners:
         raise ValueError("listeners must be a nonempty list")
     names, occupied, used_certs = set(), [], set()
+    coverage = {}
     for listener in listeners:
-        mapping(listener, "listener", {"id", "protocol", "port", "bind", "accept_families", "endpoint",
+        mapping(listener, "listener", {"id", "protocol", "port", "bind", "accept_families", "endpoint", "endpoints",
                                        "tls_certificate", "parent", "outbound", "capabilities", "access"})
         name = listener.get("id")
         if not isinstance(name, str) or not cfg.LISTENER_ID_PATTERN.fullmatch(name) or name in names:
@@ -145,7 +180,18 @@ def validate(data: dict) -> None:
             occupied.append((port, ip))
         if set(accepted) != available:
             raise ValueError("accept_families must exactly describe bind sockets; :: requires ipv4 and ipv6")
-        ep = mapping(listener.get("endpoint"), "listener.endpoint", {"host", "families"})
+        choices = variants(data, listener)
+        for choice in choices:
+            if "endpoint_id" not in choice:
+                continue
+            key = (port, choice["endpoint_id"])
+            signature = (listener.get("protocol"), listener.get("parent"),
+                         listener.get("access", data.get("access")), listener.get("tls_certificate"))
+            previous, seen = coverage.setdefault(key, (signature, set()))
+            if signature != previous or seen.intersection(choice["endpoint"]["families"]):
+                raise ValueError("ambiguous listener for DNS endpoint")
+            seen.update(choice["endpoint"]["families"])
+        ep = mapping(choices[0].get("endpoint"), "listener.endpoint", {"host", "families"})
         public = addr.identity(ep.get("host"))
         required = addr.families(ep.get("families"))
         if not set(required) <= set(accepted) or (public.kind == "ip" and required != (public.family,)):
@@ -154,7 +200,8 @@ def validate(data: dict) -> None:
             reference = listener.get("tls_certificate")
             if not isinstance(reference, str) or reference not in certs:
                 raise ValueError("HTTPS listener requires a known tls_certificate")
-            if public not in certificate_identities(data, reference):
+            if any(addr.identity(c["endpoint"]["host"]) not in certificate_identities(data, reference)
+                   for c in choices):
                 raise ValueError("endpoint host must be present in certificate identifiers")
             used_certs.add(reference)
         elif "tls_certificate" in listener:
@@ -173,6 +220,9 @@ def validate(data: dict) -> None:
                 raise ValueError("IPv4 UDP requires server.udp_client_cidr")
             if ipaddress.ip_network(client_cidr, strict=False).version != 4:
                 raise ValueError("IPv4 UDP requires an IPv4 udp_client_cidr")
+    for (_, key), (_, seen) in coverage.items():
+        if seen != set(catalog[key]["families"]):
+            raise ValueError("missing listener family for DNS endpoint")
     if set(certs) != used_certs:
         raise ValueError("each configured certificate must be used by an HTTPS listener")
     upstreams = data.get("upstreams", {})

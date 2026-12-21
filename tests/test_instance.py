@@ -36,7 +36,7 @@ class InstanceContractTests(unittest.TestCase):
         self.assertEqual(a["SERVICE_USER"], "3proxy-a")
 
     def test_render_systemd_and_tls_log_paths_use_identity(self):
-        data = config.load_config(Path(__file__).resolve().parents[1] / "config.matrix.example.yaml")
+        data = config.load_config(Path(__file__).resolve().parents[1] / "tests/legacy-matrix.yaml")
         for name in ("a", "b"):
             data["instance"] = {"id": name}
             config.validate(data)

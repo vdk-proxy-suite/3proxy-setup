@@ -7,16 +7,14 @@ parse_config_arg "$@"
 version="$(yaml_get install.version)"
 source_url="$(yaml_get install.source_url)"
 source_sha="$(yaml_get install.sha256)"
-patch_sha="$(python3 "$SETUP_ROOT/tools/build_checks.py" patchset-sha \
-  --directory "$SETUP_ROOT/patches")"
 build_profile="cmake-openssl"
 
 if [[ "${FORCE_REBUILD:-0}" != "1" && -x ${BINARY} && -f ${BUILD_MANIFEST} ]]; then
   if python3 "$SETUP_ROOT/tools/config.py" manifest-matches \
       --manifest ${BUILD_MANIFEST} \
-      --version "$version" --source-sha "$source_sha" --patch-sha "$patch_sha" \
+      --version "$version" --source-sha "$source_sha" \
       --build-profile "$build_profile"; then
-    echo "==> Installed binary matches source and patch manifest; build skipped"
+    echo "==> Installed binary matches source manifest; build skipped"
     exit 0
   fi
 fi
@@ -40,12 +38,6 @@ printf '%s  %s\n' "$source_sha" "$archive" | sha256sum -c -
 tar xzf "$archive" -C "$work"
 src="$work/3proxy-$version"
 [[ -d "$src" ]] || { echo "Unexpected source directory" >&2; exit 1; }
-
-for patch_file in "$SETUP_ROOT"/patches/*.patch; do
-  echo "==> Applying $(basename "$patch_file")"
-  patch --batch --forward --dry-run -d "$src" -p1 < "$patch_file"
-  patch --batch --forward -d "$src" -p1 < "$patch_file"
-done
 
 cmake -S "$src" -B "$src/build" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -193,7 +185,7 @@ install -d -m 755 $(dirname "$BUILD_MANIFEST")
 binary_sha="$(sha256sum ${BINARY} | awk '{print $1}')"
 python3 "$SETUP_ROOT/tools/config.py" write-manifest \
   --output ${BUILD_MANIFEST} \
-  --version "$version" --source-sha "$source_sha" --patch-sha "$patch_sha" \
+  --version "$version" --source-sha "$source_sha" \
   --build-profile "$build_profile" --binary-sha "$binary_sha"
 chmod 644 ${BUILD_MANIFEST}
 echo "==> Installed 3proxy $version with verified OpenSSL server/client support ($binary_sha)"

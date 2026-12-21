@@ -14,6 +14,26 @@ import healthcheck_v2 as checks
 
 
 class TransportTests(unittest.TestCase):
+    def test_progress_is_printed_before_probe_and_result_before_final_report(self):
+        results = []
+        with redirect_stdout(io.StringIO()) as output:
+            def probe():
+                self.assertIn("RUN  https ipv6 tls_handshake", output.getvalue())
+                self.assertNotIn("PASS", output.getvalue())
+                return "verified"
+            checks.check(results, {"id": "https"}, "tls_handshake", probe,
+                         dict(address_family="ipv6", resolved_ip="::1"))
+            self.assertIn("PASS https ipv6 tls_handshake verified", output.getvalue())
+            checks.report(results, SimpleNamespace(scope="e2e", json=None))
+            self.assertEqual(output.getvalue().count("PASS https ipv6 tls_handshake verified"), 1)
+            self.assertIn("SUMMARY", output.getvalue())
+
+    def test_progress_and_result_are_flushed(self):
+        with mock.patch('builtins.print') as printed:
+            checks.check([], {"id": "test"}, "tcp", lambda: "ok", {})
+        self.assertEqual(printed.call_count, 2)
+        self.assertTrue(all(call.kwargs.get('flush') is True for call in printed.call_args_list))
+
     def test_socks_deferred_auth_requires_connect_denial(self):
         for wrong in (False, True):
             responses = ([b"\x05\x02", b"\x01\x00"] if wrong else [b"\x05\x00"])

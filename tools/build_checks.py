@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path
 import re
 import socket
@@ -13,22 +12,6 @@ import sys
 
 
 MAX_HEADER_BYTES = 64 * 1024
-
-
-def patchset_sha256(directory: Path) -> str:
-    """Hash patch contents and basenames without depending on the checkout path."""
-    patches = sorted(
-        (path for path in directory.glob("*.patch") if path.is_file()),
-        key=lambda path: path.name,
-    )
-    if not patches:
-        raise ValueError(f"no .patch files found in {directory}")
-
-    aggregate = hashlib.sha256()
-    for patch in patches:
-        content_sha = hashlib.sha256(patch.read_bytes()).hexdigest()
-        aggregate.update(f"{content_sha}  {patch.name}\n".encode("utf-8"))
-    return aggregate.hexdigest()
 
 
 def read_http_header(connection: ssl.SSLSocket) -> bytes:
@@ -132,9 +115,6 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    digest_parser = subparsers.add_parser("patchset-sha")
-    digest_parser.add_argument("--directory", type=Path, required=True)
-
     parent_parser = subparsers.add_parser("tls-connect-parent")
     parent_parser.add_argument("--listen-host", default="127.0.0.1")
     parent_parser.add_argument("--port", type=int, required=True)
@@ -146,18 +126,15 @@ def main() -> int:
 
     args = parser.parse_args()
     try:
-        if args.command == "patchset-sha":
-            print(patchset_sha256(args.directory))
-        else:
-            run_tls_parent(
-                listen_host=args.listen_host,
-                port=args.port,
-                certificate=args.cert,
-                private_key=args.key,
-                expected_sni=args.expected_sni,
-                expected_authority=args.expected_authority,
-                timeout=args.timeout,
-            )
+        run_tls_parent(
+            listen_host=args.listen_host,
+            port=args.port,
+            certificate=args.cert,
+            private_key=args.key,
+            expected_sni=args.expected_sni,
+            expected_authority=args.expected_authority,
+            timeout=args.timeout,
+        )
     except (ConnectionError, OSError, ValueError, ssl.SSLError) as exc:
         print(f"BUILD_CHECK_FAILED {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
 import select
@@ -17,39 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import build_checks  # noqa: E402
-
-
-class PatchsetDigestTests(unittest.TestCase):
-    def test_digest_is_path_independent_and_covers_names_and_contents(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            first = root / "first" / "patches"
-            second = root / "a-much-longer-checkout-path" / "patches"
-            first.mkdir(parents=True)
-            second.mkdir(parents=True)
-            fixtures = {
-                "0001-first.patch": b"first patch\n",
-                "0002-second.patch": b"second patch\n",
-            }
-            for name, contents in fixtures.items():
-                (first / name).write_bytes(contents)
-                (second / name).write_bytes(contents)
-
-            expected_input = b"".join(
-                f"{hashlib.sha256(contents).hexdigest()}  {name}\n".encode()
-                for name, contents in sorted(fixtures.items())
-            )
-            expected = hashlib.sha256(expected_input).hexdigest()
-            self.assertEqual(build_checks.patchset_sha256(first), expected)
-            self.assertEqual(build_checks.patchset_sha256(second), expected)
-
-            (second / "0002-second.patch").rename(second / "0003-renamed.patch")
-            self.assertNotEqual(build_checks.patchset_sha256(second), expected)
-
-    def test_digest_requires_at_least_one_patch(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaisesRegex(ValueError, "no .patch files"):
-                build_checks.patchset_sha256(Path(temporary))
 
 
 class ConnectValidationTests(unittest.TestCase):

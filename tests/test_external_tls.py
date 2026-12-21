@@ -24,7 +24,7 @@ import tls_material as tls
 
 class ExternalSchemaTests(unittest.TestCase):
     def data(self):
-        data = config.load_config(ROOT / "config.https.example.yaml")
+        data = config.load_config(ROOT / "tests/legacy-https.yaml")
         data["tls"]["server"] = {"mode": "external", "fullchain_file": "/secure/fullchain.pem",
                                  "private_key_file": "/secure/key.pem"}
         return data
@@ -32,7 +32,7 @@ class ExternalSchemaTests(unittest.TestCase):
     def test_explicit_external_and_backward_compatible_managed(self):
         config.validate(self.data())
         self.assertEqual(config.server_ca_file(self.data()), tls.SYSTEM_CA)
-        original = config.load_config(ROOT / "config.https.example.yaml")
+        original = config.load_config(ROOT / "tests/legacy-https.yaml")
         config.validate(original)
         original["tls"]["server"]["mode"] = "managed"
         config.validate(original)

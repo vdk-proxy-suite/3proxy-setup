@@ -398,7 +398,10 @@ def mapped_ip(detail: str) -> str:
 
 def load_config(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as stream:
-        return yaml.safe_load(stream)
+        data = yaml.safe_load(stream)
+        if data.get("schema_version") != 2:
+            raise ValueError("schema_version: 2 required; run tools/migrate_v2.py")
+        return data
 
 
 def run_check(results: list[dict[str, Any]], endpoint: str, name: str, required: bool, expected: str | None, call: Callable[[], str]) -> None:

@@ -10,7 +10,7 @@ import zipfile
 
 
 EXECUTABLE_NAMES = {"setup3proxy.sh", "clean3proxy.sh"}
-RELEASE_DIRECTORIES = {"lib", "steps", "tools", "patches", "tests", "docs", "examples"}
+RELEASE_DIRECTORIES = {"lib", "steps", "tools", "tests", "docs", "examples"}
 RELEASE_ROOT_FILES = {".gitattributes", ".gitignore", ".env.example", "README.md", "VERSION", *EXECUTABLE_NAMES}
 EXCLUDED_NAMES = {
     ".3proxy-instance.json", "AGENTS.md", "__pycache__", ".git", ".agents", ".idea", ".vscode",

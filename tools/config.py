@@ -31,9 +31,9 @@ MANAGED_TLS_CA_FILE = f"{MANAGED_TLS_DIR}/ca.crt"
 MANAGED_TLS_SERVER_CERT_FILE = f"{MANAGED_TLS_DIR}/server.crt"
 MANAGED_TLS_SERVER_KEY_FILE = f"{MANAGED_TLS_DIR}/server.key"
 BUILD_PROFILE = "cmake-openssl"
-INSTALL_VERSION = "1.0.3"
-INSTALL_SOURCE_URL = "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.3.tar.gz"
-INSTALL_SHA256 = "464553674be2b6d4f36c007604fb547df7841a8277f8282a3e3cda88134e0708"
+INSTALL_VERSION = "1.0.6"
+INSTALL_SOURCE_URL = "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.6.tar.gz"
+INSTALL_SHA256 = "b2892962eefa35d5496f4a5d14602281b073cab42e821442a37f8a7de98c5edc"
 
 
 def load_config(path: Path) -> dict[str, Any]:
@@ -268,11 +268,11 @@ def validate_legacy(data: dict[str, Any], *, ipv6_access: bool = False) -> None:
     if not isinstance(install, dict):
         raise ValueError("install must be a mapping")
     if install.get("version") != INSTALL_VERSION:
-        raise ValueError("this release is pinned to 3proxy 1.0.3")
+        raise ValueError("this release is pinned to 3proxy 1.0.6")
     if install.get("source_url") != INSTALL_SOURCE_URL:
-        raise ValueError("install.source_url must be the pinned official 3proxy 1.0.3 tag archive")
+        raise ValueError("install.source_url must be the pinned official 3proxy 1.0.6 tag archive")
     if install.get("sha256") != INSTALL_SHA256:
-        raise ValueError("install.sha256 must match the pinned official 3proxy 1.0.3 tag archive")
+        raise ValueError("install.sha256 must match the pinned official 3proxy 1.0.6 tag archive")
 
     server = data.get("server")
     if not isinstance(server, dict):
@@ -447,7 +447,7 @@ def validate_legacy(data: dict[str, Any], *, ipv6_access: bool = False) -> None:
 
 
 def config_token(value: str) -> str:
-    """Preserve literal dollars and quotes through the 3proxy 1.0.3 parser."""
+    """Preserve literal dollars and quotes through the 3proxy 1.0.6 parser."""
     escaped = value.replace("$", "$$")
     if '"' in escaped:
         return '"' + escaped.replace('"', '""') + '"'
@@ -679,13 +679,14 @@ def main() -> int:
     for item in (matches, manifest):
         item.add_argument("--version", required=True)
         item.add_argument("--source-sha", required=True)
-        item.add_argument("--patch-sha", required=True)
         item.add_argument("--build-profile", required=True)
     manifest.add_argument("--binary-sha", required=True)
     args = parser.parse_args()
 
     if args.command in config_commands:
         data = load_config(args.config)
+        if args.command == "validate" and not schema_v2.enabled(data):
+            raise ValueError("schema_version: 2 required; run tools/migrate_v2.py")
         validate(data)
     if args.command == "validate":
         print("configuration valid")
@@ -734,15 +735,16 @@ def main() -> int:
             current = json.loads(args.manifest.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return 1
+        if not isinstance(current, dict) or "patchset_sha256" in current:
+            return 1  # rebuild legacy patched binaries once
         return 0 if all(current.get(key) == value for key, value in {
             "version": args.version, "source_sha256": args.source_sha,
-            "patchset_sha256": args.patch_sha, "build_profile": args.build_profile
+            "build_profile": args.build_profile
         }.items()) else 1
     elif args.command == "write-manifest":
         payload = {
             "version": args.version,
             "source_sha256": args.source_sha,
-            "patchset_sha256": args.patch_sha,
             "build_profile": args.build_profile,
             "binary_sha256": args.binary_sha,
         }

@@ -27,7 +27,7 @@ class ManagedTlsShellIntegrationTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.config_path = self.root / "config.yaml"
         self.tls_dir = self.root / "etc" / "3proxy" / "tls"
-        data = yaml.safe_load((ROOT / "config.https.example.yaml").read_text(encoding="utf-8"))
+        data = yaml.safe_load((ROOT / "tests/legacy-https.yaml").read_text(encoding="utf-8"))
         data["server"]["public_ip"] = "192.0.2.10"
         data["tls"]["server"] = {
             "dns_names": ["proxy-a.example.test"],

@@ -1,88 +1,89 @@
+# Fictional deployment identities. Copy to a private config.<ssh-alias>.yaml.
+# This profile requires working IPv4 and IPv6 on the server and in DNS.
+schema_version: 2
 instance:
-  id: "main"
-
+  id: main-dev
 install:
-  version: "1.0.3"
-  source_url: "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.3.tar.gz"
-  sha256: "464553674be2b6d4f36c007604fb547df7841a8277f8282a3e3cda88134e0708"
-
+  version: "1.0.6"
+  source_url: "https://github.com/3proxy/3proxy/archive/refs/tags/1.0.6.tar.gz"
+  sha256: "b2892962eefa35d5496f4a5d14602281b073cab42e821442a37f8a7de98c5edc"
 server:
-  public_ip: "203.0.113.10"
-  listen_ip: "0.0.0.0"
-  udp_client_cidr: "0.0.0.0/0"
   manage_ufw: false
-
 logging:
-  format: "monitor_v1"
-  rotation: "daily"
+  format: monitor_v1
+  rotation: daily
   keep_files: 14
   compress: true
-
 access:
-  mode: "strong"
-
+  mode: strong
 local_auth:
-  username: "CHANGE_ME"
-  password: "CHANGE_ME"
-
-upstreams:
-  socks_primary:
-    type: "socks5"
-    host: "198.51.100.10"
-    port: 1080
-    username: "CHANGE_ME"
-    password: "CHANGE_ME"
-    expected_egress_ip: "198.51.100.10"
-    capabilities: [tcp, udp]
-  http_primary:
-    type: "http"
-    host: "198.51.100.10"
-    port: 8080
-    username: "CHANGE_ME"
-    password: "CHANGE_ME"
-    expected_egress_ip: "198.51.100.10"
-    capabilities: [tcp]
-
+  username: CHANGE_ME_USER
+  password: CHANGE_ME_PASSWORD
+upstreams: {}
+endpoints:
+  dual: {host: proxy.example.com, families: [ipv4, ipv6]}
+  v4: {host: proxy4.example.com, families: [ipv4]}
+  v6: {host: proxy6.example.com, families: [ipv6]}
 listeners:
-  - id: "socks_direct"
-    protocol: "socks5"
-    port: 1080
-    parent: "direct"
-    capabilities: [tcp, udp]
-  - id: "socks_via_socks"
-    protocol: "socks5"
-    port: 1081
-    parent: "socks_primary"
-    capabilities: [tcp, udp]
-  - id: "socks_via_http"
-    protocol: "socks5"
-    port: 1082
-    parent: "http_primary"
+  - id: socks_direct
+    protocol: socks5
+    port: 31080
+    bind: ["::"]
+    accept_families: [ipv4, ipv6]
+    endpoints: [dual, v4, v6]
+    parent: direct
+    outbound:
+      family: prefer_ipv4
     capabilities: [tcp]
-  - id: "http_direct"
-    protocol: "http"
-    port: 8080
-    parent: "direct"
+  - id: http_direct
+    protocol: http
+    port: 38080
+    bind: ["::"]
+    accept_families: [ipv4, ipv6]
+    endpoints: [dual, v4, v6]
+    parent: direct
+    outbound:
+      family: prefer_ipv4
     capabilities: [tcp]
-  - id: "http_via_socks"
-    protocol: "http"
-    port: 8081
-    parent: "socks_primary"
+  - id: https_direct
+    protocol: https
+    port: 38443
+    bind: ["::"]
+    accept_families: [ipv4, ipv6]
+    endpoints: [dual, v4, v6]
+    tls_certificate: public-dns
+    parent: direct
+    outbound:
+      family: prefer_ipv4
     capabilities: [tcp]
-  - id: "http_via_http"
-    protocol: "http"
-    port: 8082
-    parent: "http_primary"
-    capabilities: [tcp]
-
+tls:
+  certificates:
+    public-dns:
+      mode: acme
+      identifiers: [proxy.example.com, proxy4.example.com, proxy6.example.com]
+      acme:
+        environment: staging
+        agree_tos: true
+        email: admin@example.com
+        profile: auto
+        challenge: http-01
+        renewal:
+          enabled: true
+          interval_minutes: 60
+        cleanup:
+          retain_state: false
+  deploy:
+    time: "05:00"
+    timezone: Europe/Moscow
 probes:
   timeout_seconds: 8
-  http_host: "api.ipify.org"
-  http_port: 80
-  dns_server: "1.1.1.1"
-  dns_port: 53
-  stun_servers:
-    - host: "stun.l.google.com"
-      port: 19302
-    - host: "stun.cloudflare.com"
-      port: 3478
+  egress:
+    direct:
+      ipv4:
+        http_host: api.ipify.org
+        http_port: 80
+        expected_ips: ["203.0.113.10"]
+      ipv6:
+        http_host: api6.ipify.org
+        http_port: 80
+        expected_ips: ["2001:db8::10"]

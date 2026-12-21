@@ -23,7 +23,7 @@ import tls_material as tls
 
 
 def data():
-    value=config.load_config(ROOT/"config.https.example.yaml")
+    value=config.load_config(ROOT/"tests/legacy-https.yaml")
     value["tls"]["server"]={"mode":"acme_ip","acme":{"agree_tos":True,"preferred_chain":"external-test-root"}}
     return value
 
